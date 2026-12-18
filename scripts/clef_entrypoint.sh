@@ -20,7 +20,7 @@ if [ -z "$PWD" ]; then
 fi
 
 # 发送到clef
-(sleep 0.5; printf '{"jsonrpc":"2.0","id":1,"result":{"text":"%s"}}\n' "$PWD") | \
+(sleep 1; printf '{"jsonrpc":"2.0","id":1,"result":{"text":"%s"}}\n' "$PWD") | \
 exec /j/bin/clef \
   --configdir /data/clef \
   --keystore /data/mainnet/keystore \
@@ -30,7 +30,8 @@ exec /j/bin/clef \
   --nousb \
   --lightkdf \
   --suppress-bootwarn \
-  --stdio-ui
+  --stdio-ui \
+  --auditlog /data/clef/audit.log
 
 # 清理内存中的密码变量
 unset PWD

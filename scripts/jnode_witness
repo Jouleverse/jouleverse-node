@@ -92,7 +92,7 @@ init_node() {
 		fi
     	fi
 
-	docker run --rm -t --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /j/bin/geth init --datadir /data/mainnet /j/init/genesis-mainnet.json
+	docker run --rm -t --user "$(id -u):$(id -g)" --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /j/bin/geth init --datadir /data/mainnet /j/init/genesis-mainnet.json
 }
 
 # 启动节点

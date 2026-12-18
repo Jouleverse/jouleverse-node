@@ -11,6 +11,9 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 - optional fee recipient address (dormant on 3666 in this release)
 - block vanity opens with JVL1 so upgraded signers can be counted on chain
 - jnode scripts: no sudo (relies on the docker group), `docker compose` with `docker-compose` fallback, works without a TTY
+- containers run as the node owner (`user: ${JNODE_UID:-1000}:${JNODE_GID:-1001}`) instead of root, so nothing under `~/data` is created root-owned; set `JNODE_UID`/`JNODE_GID` if your node user is not uid 1000 / gid 1001
+- clef IPC lives under `/data/clef` (`--signer=/data/clef/clef.ipc`), the `~/data/clef:/root/.clef` mount is gone
+- clef writes an audit log to `/data/clef/audit.log`
 
 2026.1.29
 - improve clef init process and config directory setup
@@ -49,6 +52,18 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 2023.10.7
 - for docker use
+
+## run as a non-root user
+
+The compose files run both containers as `${JNODE_UID:-1000}:${JNODE_GID:-1001}`, which matches the
+default `ubuntu` user on Ubuntu. If your node user has a different uid/gid, export `JNODE_UID` and
+`JNODE_GID` before `jnode start`, or edit the two `user:` lines.
+
+If you are upgrading from a package that ran the containers as root, fix the file ownership first:
+
+```bash
+sudo find ~/data -user root -exec chown "$USER:$USER" {} +
+```
 
 ## change tag
 

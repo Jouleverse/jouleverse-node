@@ -93,7 +93,7 @@ init_node() {
 	fi
 
 	echo "进入docker环境"
-	docker run --rm -it --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /bin/bash -c 'exec /j/scripts/miner_init.sh'
+	docker run --rm -it --user "$(id -u):$(id -g)" --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /bin/bash -c 'exec /j/scripts/miner_init.sh'
 	echo "docker已退出"
 	echo "节点初始化完成"
 }

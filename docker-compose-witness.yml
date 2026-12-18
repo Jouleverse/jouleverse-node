@@ -4,10 +4,11 @@ services:
   geth:
     image: ubuntu:20.04
     container_name: jouleverse-geth
+    # same UID/GID as the node owner, see docker-compose-miner.yml
+    user: "${JNODE_UID:-1000}:${JNODE_GID:-1001}"
     volumes:
       - $HOME/jouleverse-node-20261218:/j:ro
       - $HOME/data:/data
-      - $HOME/data/clef:/root/.clef
     ports:
       - "8501:8501"
       - "30311:30311"

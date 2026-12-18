@@ -2,29 +2,31 @@ version: '3.8'
 
 services:
   clef:
-    image: ubuntu:20.04
+    image: ubuntu:22.04
     container_name: jouleverse-clef
+    # run as the node's owner instead of root, so files created under ~/data
+    # belong to that user (root-owned files broke du/backups on the host)
+    user: "${JNODE_UID:-1000}:${JNODE_GID:-1001}"
     volumes:
       - $HOME/jouleverse-node-20261218:/j:ro
       - $HOME/data:/data
-      - $HOME/data/clef:/root/.clef
     environment:
       - CLEF_PASSWORD_FILE
     command: >
       /j/scripts/clef_entrypoint.sh
     healthcheck:
-      test: ["CMD", "test", "-S", "/root/.clef/clef.ipc"]
+      test: ["CMD", "test", "-S", "/data/clef/clef.ipc"]
 
   geth:
     image: ubuntu:22.04
     container_name: jouleverse-geth
+    user: "${JNODE_UID:-1000}:${JNODE_GID:-1001}"
     depends_on:
       clef:
         condition: service_healthy
     volumes:
       - $HOME/jouleverse-node-20261218:/j:ro
       - $HOME/data:/data
-      - $HOME/data/clef:/root/.clef
     ports:
       - "30311:30311"
       - "30311:30311/udp"
@@ -43,4 +45,4 @@ services:
       - "li17.miner:47.100.5.124"
       - "jeff.miner:47.120.35.41"
     command: >
-      /j/bin/geth --config /j/config/node-mainnet-miner.toml --snapshot=false --ignore-legacy-receipts --signer=/root/.clef/clef.ipc -mine
+      /j/bin/geth --config /j/config/node-mainnet-miner.toml --snapshot=false --ignore-legacy-receipts --signer=/data/clef/clef.ipc -mine
