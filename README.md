@@ -11,6 +11,7 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 - optional fee recipient address (dormant on 3666 in this release)
 - block vanity opens with JVL1 so upgraded signers can be counted on chain
 - jnode scripts: no sudo (relies on the docker group), `docker compose` with `docker-compose` fallback, works without a TTY
+- jnode start/stop accept `node` / `signer`: `jnode start signer` starts clef only, `jnode start node` starts geth only (refuses unless the signer is running and healthy), `jnode stop node` stops geth only, `jnode stop signer` stops clef only (refuses while geth is running); bare `start`/`stop` keep the old whole-node behaviour in the correct order
 - containers run as the node owner (`user: ${JNODE_UID:-1000}:${JNODE_GID:-1001}`) instead of root, so nothing under `~/data` is created root-owned; set `JNODE_UID`/`JNODE_GID` if your node user is not uid 1000 / gid 1001
 - clef IPC lives under `/data/clef` (`--signer=/data/clef/clef.ipc`), the `~/data/clef:/root/.clef` mount is gone
 - clef writes an audit log to `/data/clef/audit.log`

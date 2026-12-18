@@ -5,6 +5,10 @@ SCRIPT_PATH="$(readlink -f "$0")"
 WORKING_DIR="$(cd "$(dirname "$SCRIPT_PATH")/.." && pwd)"
 DATA_DIR="$HOME/data"
 
+# 容器名
+GETH_CONTAINER="jouleverse-geth"
+CLEF_CONTAINER="jouleverse-clef"
+
 # 颜色定义
 RED='\033[0;31m'
 GREEN='\033[0;32m'
@@ -54,23 +58,74 @@ check_docker() {
 # 显示用法
 show_usage() {
 	echo "JNode Miner Management Script"
-	echo "用法: $0 {init|start|stop|watch|backup|console|status|help}"
+	echo "用法: $0 {init|start [node|signer]|stop [node|signer]|watch|backup|console|status|cleanup|help}"
 	echo ""
 	echo "命令说明:"
-	echo "  init     初始化JNode环境"
-	echo "  start    启动JNode节点"
-	echo "  stop     停止JNode节点"
-	echo "  watch    监控节点状态"
-	echo "  backup   备份节点关键数据"
-	echo "  console  进入节点控制台"
-	echo "  status   查看节点状态"
-	echo "  cleanup  清理节点废旧容器"
-	echo "  help     显示此帮助信息"
+	echo "  init            初始化JNode环境"
+	echo "  start           启动全部（先 clef signer，healthy 后再起 geth node）"
+	echo "  start signer    只启动 clef signer（需要输入 clef 密码）"
+	echo "  start node      只启动 geth node（要求 signer 已在运行且 healthy）"
+	echo "  stop            按正确顺序停止全部（先 node，退出后再 signer）"
+	echo "  stop node       只停止 geth node"
+	echo "  stop signer     只停止 clef signer（要求 node 已停止）"
+	echo "  watch           监控节点状态（日志）"
+	echo "  backup          备份节点关键数据"
+	echo "  console         进入节点控制台"
+	echo "  status          查看节点状态"
+	echo "  cleanup         清理节点废旧容器"
+	echo "  help            显示此帮助信息"
 	echo ""
 	echo "示例:"
-	echo "  $0 init     # 初始化节点"
-	echo "  $0 start    # 启动节点"
-	echo "  $0 watch    # 监控节点"
+	echo "  $0 init             # 初始化节点"
+	echo "  $0 start            # 启动全部"
+	echo "  $0 stop node        # 只停 geth（保留 signer）"
+	echo "  $0 start node       # signer 在跑时，只起 geth"
+	echo "  $0 stop signer      # 停 clef（会自动拒绝: 若 geth 还在跑）"
+	echo "  $0 watch            # 监控日志"
+}
+
+container_running() {
+	docker ps --format "{{.Names}}" | grep -q "^$1$"
+}
+
+signer_health() {
+	docker inspect -f '{{.State.Health.Status}}' "$CLEF_CONTAINER" 2>/dev/null || echo "missing"
+}
+
+# 读取 clef 密码写入临时文件（600），导出 CLEF_PASSWORD_FILE，并注册退出清理
+prepare_clef_password() {
+	read -s -p "请输入Clef加密密码：" CLEF_PWD
+	echo
+
+	TEMP_PWD_FILE=$(mktemp ${DATA_DIR}/clef_password_XXXXXX)
+	chmod 600 "$TEMP_PWD_FILE"
+	echo "$CLEF_PWD" > "$TEMP_PWD_FILE"
+
+	cleanup() {
+		rm -f "$TEMP_PWD_FILE" 2>/dev/null || true
+		echo "临时文件已清理"
+	}
+	trap cleanup EXIT INT TERM
+
+	export CLEF_PASSWORD_FILE=$(basename $TEMP_PWD_FILE)
+	unset CLEF_PWD
+}
+
+wait_signer_healthy() {
+	echo "等待clef读取密码..."
+	local i
+	for i in $(seq 1 30); do
+		if [ "$(signer_health)" = "healthy" ]; then
+			return 0
+		fi
+		# 容器已退出就不必再等（通常是密码不对或 IPC 起不来）
+		if ! container_running "$CLEF_CONTAINER"; then
+			break
+		fi
+		sleep 1
+	done
+	log_warn "clef 未在 30 秒内变为 healthy（health=$(signer_health)），请看 $0 watch"
+	return 1
 }
 
 # 初始化节点
@@ -98,64 +153,134 @@ init_node() {
 	echo "节点初始化完成"
 }
 
-# 启动节点
-start_node() {
+# 只启动 geth node；要求 signer 已在运行且 healthy
+start_node_only() {
+	log_info "启动 geth node..."
+
+	if container_running "$GETH_CONTAINER"; then
+		echo "错误: $GETH_CONTAINER 已在运行中!"
+		exit 1
+	fi
+
+	if ! container_running "$CLEF_CONTAINER"; then
+		log_error "Clef signer 未运行，无法启动 node。请先执行: $0 start signer"
+		exit 1
+	fi
+
+	local hs=$(signer_health)
+	if [ "$hs" != "healthy" ]; then
+		log_error "Clef signer 未就绪 (health=$hs)，无法启动 node。请稍等，或查看 $0 watch"
+		exit 1
+	fi
+
+	# --no-deps: 不要动已经在跑的 clef。否则 compose 会比对各服务环境变量
+	# (CLEF_PASSWORD_FILE 每次随机) 并把 clef 重建，密码临时文件已删除 -> signer 挂掉
+	cd $WORKING_DIR
+	compose_cmd -f docker-compose-miner.yml up -d --no-deps geth
+
+	echo "节点启动完成"
+}
+
+# 只启动 clef signer
+start_signer_only() {
+	log_info "启动 clef signer..."
+
+	if container_running "$CLEF_CONTAINER"; then
+		echo "错误: $CLEF_CONTAINER 已在运行中!"
+		exit 1
+	fi
+
+	prepare_clef_password
+
+	cd $WORKING_DIR
+	compose_cmd -f docker-compose-miner.yml up -d --no-deps clef
+
+	if wait_signer_healthy; then
+		echo "signer 启动完成"
+	else
+		log_error "signer 未就绪，请查看 $0 watch"
+		exit 1
+	fi
+}
+
+# 启动全部（compose 依赖: clef healthy 之后才起 geth）
+start_all() {
 	log_info "启动JNode节点..."
 
-	## start_jnode.sh
-
-	## 先检查容器是否正在运行
-	CONTAINER_NAME="jouleverse-geth"
-
-	if docker ps --format "{{.Names}}" | grep -q "^${CONTAINER_NAME}$"; then
-		echo "错误: jouleverse-geth 节点正在运行中!"
+	if container_running "$GETH_CONTAINER"; then
+		echo "错误: $GETH_CONTAINER 节点正在运行中!"
 		echo "请先手动停止节点，使用以下命令:"
 		echo "$0 stop"
 		exit 1
 	fi
 
-	read -s -p "请输入Clef加密密码：" CLEF_PWD
-	echo
+	prepare_clef_password
 
-	# 创建临时文件（使用mktemp）
-	TEMP_PWD_FILE=$(mktemp ${DATA_DIR}/clef_password_XXXXXX)
-	chmod 600 "$TEMP_PWD_FILE"
-
-	# 写入密码
-	echo "$CLEF_PWD" > "$TEMP_PWD_FILE"
-
-	# 清理函数
-	cleanup() {
-		rm -f "$TEMP_PWD_FILE" 2>/dev/null || true
-		echo "临时文件已清理"
-	}
-
-	# 设置trap
-	trap cleanup EXIT INT TERM
-
-	# 设置环境变量传递文件名
-	export CLEF_PASSWORD_FILE=$(basename $TEMP_PWD_FILE)
-
-	# 启动docker，挂载临时文件
 	cd $WORKING_DIR
 	compose_cmd -f docker-compose-miner.yml up -d
 
-	# 等待clef读取密码
-	echo "等待clef读取密码..."
-	sleep 3
+	if ! wait_signer_healthy; then
+		log_error "clef signer 未就绪，geth 可能没有启动，请查看 $0 watch"
+		exit 1
+	fi
 
-	# 密码读取后，脚本退出时会自动清理临时文件
-	unset CLEF_PWD
 	echo "节点启动完成"
 }
 
-# 停止节点
-stop_node() {
-	log_info "停止JNode节点..."
+# 只停止 geth node（SIGTERM 让 geth 刷盘）
+stop_node_only() {
+	if ! container_running "$GETH_CONTAINER"; then
+		echo "$GETH_CONTAINER 未在运行"
+		return 0
+	fi
 
-	## stop_jnode.sh
-	docker exec jouleverse-geth pkill -SIGTERM geth
-	docker exec jouleverse-clef pkill -SIGTERM clef
+	log_info "停止 geth node (SIGTERM)..."
+	docker exec "$GETH_CONTAINER" pkill -SIGTERM geth
+
+	local i
+	for i in $(seq 1 120); do
+		if ! container_running "$GETH_CONTAINER"; then
+			log_info "geth 已退出"
+			return 0
+		fi
+		sleep 1
+	done
+	log_error "geth 120 秒内未退出，请查看 $0 watch"
+	return 1
+}
+
+# 只停止 clef signer；node 还在跑时拒绝
+stop_signer_only() {
+	if container_running "$GETH_CONTAINER"; then
+		log_error "node ($GETH_CONTAINER) 仍在运行，必须先停止 node 再停止 signer："
+		echo "  $0 stop node"
+		exit 1
+	fi
+
+	if ! container_running "$CLEF_CONTAINER"; then
+		echo "$CLEF_CONTAINER 未在运行"
+		return 0
+	fi
+
+	log_info "停止 clef signer (SIGTERM)..."
+	docker exec "$CLEF_CONTAINER" pkill -SIGTERM clef
+
+	local i
+	for i in $(seq 1 30); do
+		if ! container_running "$CLEF_CONTAINER"; then
+			log_info "clef 已退出"
+			return 0
+		fi
+		sleep 1
+	done
+	log_warn "clef 30 秒内未退出"
+	return 1
+}
+
+# 按正确顺序停止：先 node，再 signer
+stop_all() {
+	stop_node_only
+	stop_signer_only
 }
 
 # 监控节点
@@ -248,10 +373,26 @@ main() {
 			init_node
 			;;
 		start)
-			start_node
+			case "${1:-all}" in
+				node) start_node_only ;;
+				signer) start_signer_only ;;
+				all) start_all ;;
+				*)
+					log_error "未知目标: $1（可用: node | signer）"
+					exit 1
+					;;
+			esac
 			;;
 		stop)
-			stop_node
+			case "${1:-all}" in
+				node) stop_node_only ;;
+				signer) stop_signer_only ;;
+				all) stop_all ;;
+				*)
+					log_error "未知目标: $1（可用: node | signer）"
+					exit 1
+					;;
+			esac
 			;;
 		watch)
 			watch_node
