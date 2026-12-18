@@ -4,6 +4,21 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 ## revision history
 
+2026.12.18 (preview)
+- gray-test preview of geth 1.11.5-jouleverse, not a formal release
+- use geth 1.11.5-jouleverse
+- transfer rules are derived from the chain ID in code, so BlindSync/LimitTransfer in the toml no longer decide consensus
+- optional fee recipient address (dormant on 3666 in this release)
+- block vanity opens with JVL1 so upgraded signers can be counted on chain
+- jnode scripts: no sudo (relies on the docker group), `docker compose` with `docker-compose` fallback, works without a TTY
+- jnode start/stop accept `node` / `signer`: `jnode start signer` starts clef only, `jnode start node` starts geth only (refuses unless the signer is running and healthy), `jnode stop node` stops geth only, `jnode stop signer` stops clef only (refuses while geth is running); bare `start`/`stop` keep the old whole-node behaviour in the correct order
+- containers run as the node owner (`user: ${JNODE_UID:-1000}:${JNODE_GID:-1001}`) instead of root, so nothing under `~/data` is created root-owned; set `JNODE_UID`/`JNODE_GID` if your node user is not uid 1000 / gid 1001
+- clef IPC lives under `/data/clef` (`--signer=/data/clef/clef.ipc`), the `~/data/clef:/root/.clef` mount is gone
+- clef writes an audit log to `/data/clef/audit.log`
+- miner bootstrap list now uses the alias `jiaolian.miner` for this node instead of `jnode.blockcoach.com`
+  (that DNS record no longer exists, and a failed bootstrap lookup makes geth exit on start); the alias is
+  pinned to the IP in `docker-compose-miner.yml` `extra_hosts` — update that line if the host IP changes
+
 2026.1.29
 - improve clef init process and config directory setup
 - improve miner init script to be flexibly init only clef and/or geth
@@ -42,11 +57,23 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 2023.10.7
 - for docker use
 
+## run as a non-root user
+
+The compose files run both containers as `${JNODE_UID:-1000}:${JNODE_GID:-1001}`, which matches the
+default `ubuntu` user on Ubuntu. If your node user has a different uid/gid, export `JNODE_UID` and
+`JNODE_GID` before `jnode start`, or edit the two `user:` lines.
+
+If you are upgrading from a package that ran the containers as root, fix the file ownership first:
+
+```bash
+sudo find ~/data -user root -exec chown "$USER:$USER" {} +
+```
+
 ## change tag
 
 never forget to update tag to the release date like this:
 
-sed -i 's/20260128/20260129/g' config/node-mainnet-miner.toml config/node-testnet.toml config/node-mainnet-witness.toml docker-compose-witness.yml docker-compose-miner.yml
+sed -i 's/20260129/20261218/g' config/node-mainnet-miner.toml config/node-testnet.toml config/node-mainnet-witness.toml docker-compose-witness.yml docker-compose-miner.yml
 
 ## contributors
 

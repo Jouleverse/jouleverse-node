@@ -24,6 +24,20 @@ RPCEVMTimeout = 5000000000
 RPCTxFeeCap = 1e+00
 BlindSync = 2140000
 
+# ---------------------------------------------------------------------------
+# DEPRECATED: BlindSync / LimitTransfer / AllowTransfer / DenyTransfer
+#
+# These keys are still accepted so that this file keeps working, but they no
+# longer have any effect. Transfer rules are now derived from the chain ID in
+# code (see params.RegulationFor), so that editing a config file cannot change
+# the consensus outcome of a node.
+#
+#   chain 3666 (mainnet) : ban enforced from block 2140000
+#   any other chain ID   : never regulated (fail-open)
+#
+# Keep the keys for now if downgrading to an older binary, then delete them.
+# ---------------------------------------------------------------------------
+
 [Eth.Miner]
 GasFloor = 0
 GasCeil = 30000000
@@ -53,7 +67,7 @@ MaxPrice = 500000000000
 IgnorePrice = 2
 
 [Node]
-VersionTag = "w20260129"
+VersionTag = "w20261218"
 DataDir = "/data/mainnet"
 InsecureUnlockAllowed = true
 IPCPath = "geth.ipc"
