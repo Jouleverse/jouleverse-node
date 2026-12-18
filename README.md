@@ -10,6 +10,7 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 - transfer rules are derived from the chain ID in code, so BlindSync/LimitTransfer in the toml no longer decide consensus
 - optional fee recipient address (dormant on 3666 in this release)
 - block vanity opens with JVL1 so upgraded signers can be counted on chain
+- jnode scripts: no sudo (relies on the docker group), `docker compose` with `docker-compose` fallback, works without a TTY
 
 2026.1.29
 - improve clef init process and config directory setup

@@ -25,6 +25,32 @@ log_error() {
 	echo -e "${RED}[ERROR]${NC} $(date '+%Y-%m-%d %H:%M:%S') - $1"
 }
 
+# 选择 compose 命令：优先 docker compose (v2 插件)，旧主机回退 docker-compose (v1)
+compose_cmd() {
+	if docker compose version >/dev/null 2>&1; then
+		docker compose "$@"
+	elif command -v docker-compose >/dev/null 2>&1; then
+		docker-compose "$@"
+	else
+		log_error "未找到 docker compose 或 docker-compose，请先安装 Docker Compose"
+		exit 1
+	fi
+}
+
+# 检查 docker 是否可用；不可用时给出明确的修复提示而不是让你去加 sudo
+check_docker() {
+	if ! command -v docker >/dev/null 2>&1; then
+		log_error "未找到 docker，请先安装 Docker Engine"
+		exit 1
+	fi
+	if ! docker info >/dev/null 2>&1; then
+		log_error "无法访问 Docker 守护进程。"
+		echo "如果是以普通用户运行，请把当前用户加入 docker 组（一次即可，之后重新登录生效）："
+		echo "  sudo usermod -aG docker \$USER && newgrp docker"
+		exit 1
+	fi
+}
+
 # 显示用法
 show_usage() {
 	echo "JNode Miner Management Script"
@@ -67,7 +93,7 @@ init_node() {
 	fi
 
 	echo "进入docker环境"
-	sudo docker run --rm -it --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /bin/bash -c 'exec /j/scripts/miner_init.sh'
+	docker run --rm -it --name jouleverse-init -v ${WORKING_DIR}:/j -v ${DATA_DIR}:/data ubuntu:20.04 /bin/bash -c 'exec /j/scripts/miner_init.sh'
 	echo "docker已退出"
 	echo "节点初始化完成"
 }
@@ -81,7 +107,7 @@ start_node() {
 	## 先检查容器是否正在运行
 	CONTAINER_NAME="jouleverse-geth"
 
-	if sudo docker ps --format "{{.Names}}" | grep -q "^${CONTAINER_NAME}$"; then
+	if docker ps --format "{{.Names}}" | grep -q "^${CONTAINER_NAME}$"; then
 		echo "错误: jouleverse-geth 节点正在运行中!"
 		echo "请先手动停止节点，使用以下命令:"
 		echo "$0 stop"
@@ -112,7 +138,7 @@ start_node() {
 
 	# 启动docker，挂载临时文件
 	cd $WORKING_DIR
-	sudo -E docker-compose -f docker-compose-miner.yml up -d
+	compose_cmd -f docker-compose-miner.yml up -d
 
 	# 等待clef读取密码
 	echo "等待clef读取密码..."
@@ -128,8 +154,8 @@ stop_node() {
 	log_info "停止JNode节点..."
 
 	## stop_jnode.sh
-	sudo docker exec jouleverse-geth pkill -SIGTERM geth
-	sudo docker exec jouleverse-clef pkill -SIGTERM clef
+	docker exec jouleverse-geth pkill -SIGTERM geth
+	docker exec jouleverse-clef pkill -SIGTERM clef
 }
 
 # 监控节点
@@ -138,7 +164,7 @@ watch_node() {
 
 	## jnode_wath.sh
 	cd $WORKING_DIR
-	sudo docker-compose -f docker-compose-miner.yml logs --tail 10 -f
+	compose_cmd -f docker-compose-miner.yml logs --tail 10 -f
 }
 
 # 备份节点
@@ -151,13 +177,13 @@ backup_node() {
 	mkdir -p $BACKUPDIR
 
 	echo 备份nodekey...
-	sudo cp ${DATA_DIR}/mainnet/geth/nodekey $BACKUPDIR/
+	cp ${DATA_DIR}/mainnet/geth/nodekey $BACKUPDIR/
 
 	echo 备份keystore...
-	sudo cp ${DATA_DIR}/mainnet/keystore/mainnet.keystore $BACKUPDIR/
+	cp ${DATA_DIR}/mainnet/keystore/mainnet.keystore $BACKUPDIR/
 
 	echo  备份clef masterseed.json...
-	sudo cp ${DATA_DIR}/clef/masterseed.json $BACKUPDIR/
+	cp ${DATA_DIR}/clef/masterseed.json $BACKUPDIR/
 
 	echo 完成！
 }
@@ -169,12 +195,20 @@ node_console() {
 	## jnode_console.sh
 	local command="$*"
 
+	# 没有 TTY 时（例如从脚本、CI、SSH 非交互调用）不要申请 tty，否则 docker 会报
+	# "cannot attach stdin to a TTY-enabled container"
+	if [ -t 0 ] && [ -t 1 ]; then
+		local TTY_FLAGS="-it"
+	else
+		local TTY_FLAGS="-i"
+	fi
+
 	if [ -z "$command" ]; then
 		# 如果没有参数，进入交互模式
-		sudo docker exec -it jouleverse-geth /j/bin/geth attach /data/mainnet/geth.ipc
+		docker exec $TTY_FLAGS jouleverse-geth /j/bin/geth --datadir /data/mainnet attach /data/mainnet/geth.ipc
 	else
 		# 如果有参数，执行命令
-		sudo docker exec -it jouleverse-geth /j/bin/geth --exec "$command" attach /data/mainnet/geth.ipc
+		docker exec $TTY_FLAGS jouleverse-geth /j/bin/geth --exec "$command" --datadir /data/mainnet attach /data/mainnet/geth.ipc
 	fi
 }
 
@@ -182,14 +216,14 @@ node_console() {
 show_status() {
 	log_info "查看JNode节点状态..."
 
-	sudo docker ps
+	docker ps
 }
 
 # 清理节点废旧容器
 cleanup_node() {
 	log_info "清理JNode节点废旧容器..."
 
-	sudo docker container prune
+	docker container prune
 }
 
 # 主函数
@@ -204,6 +238,10 @@ main() {
 
 	# 移除第一个参数（命令本身）
 	shift
+
+	# 只有真正要执行动作时才检查 docker；help 不需要
+	case "$COMMAND" in help|--help|-h) show_usage; return ;; esac
+	check_docker
 
 	case "$COMMAND" in
 		init)
