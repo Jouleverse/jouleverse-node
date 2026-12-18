@@ -4,6 +4,13 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 ## revision history
 
+2026.12.18 (preview)
+- gray-test preview of geth 1.11.5-jouleverse, not a formal release
+- use geth 1.11.5-jouleverse
+- transfer rules are derived from the chain ID in code, so BlindSync/LimitTransfer in the toml no longer decide consensus
+- optional fee recipient address (dormant on 3666 in this release)
+- block vanity opens with JVL1 so upgraded signers can be counted on chain
+
 2026.1.29
 - improve clef init process and config directory setup
 - improve miner init script to be flexibly init only clef and/or geth
@@ -46,7 +53,7 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 never forget to update tag to the release date like this:
 
-sed -i 's/20260128/20260129/g' config/node-mainnet-miner.toml config/node-testnet.toml config/node-mainnet-witness.toml docker-compose-witness.yml docker-compose-miner.yml
+sed -i 's/20260129/20261218/g' config/node-mainnet-miner.toml config/node-testnet.toml config/node-mainnet-witness.toml docker-compose-witness.yml docker-compose-miner.yml
 
 ## contributors
 
