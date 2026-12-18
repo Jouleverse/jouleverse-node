@@ -44,5 +44,6 @@ services:
       - "ygh.miner:106.53.60.230"
       - "li17.miner:47.100.5.124"
       - "jeff.miner:47.120.35.41"
+      - "jnode.blockcoach.com:106.55.228.105"
     command: >
       /j/bin/geth --config /j/config/node-mainnet-miner.toml --snapshot=false --ignore-legacy-receipts --signer=/data/clef/clef.ipc -mine
