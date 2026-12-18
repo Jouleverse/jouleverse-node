@@ -214,6 +214,19 @@ start_all() {
 		exit 1
 	fi
 
+	# signer 已经在跑：无需再输密码，只起 geth（避免 compose 因为随机密码文件名重建 clef）
+	if container_running "$CLEF_CONTAINER"; then
+		local hs=$(signer_health)
+		if [ "$hs" != "healthy" ]; then
+			log_error "Clef signer 在运行但未就绪 (health=$hs)，请稍等或查看 $0 watch"
+			exit 1
+		fi
+		cd $WORKING_DIR
+		compose_cmd -f docker-compose-miner.yml up -d --no-deps geth
+		echo "signer 已在运行，节点启动完成"
+		return 0
+	fi
+
 	prepare_clef_password
 
 	cd $WORKING_DIR
