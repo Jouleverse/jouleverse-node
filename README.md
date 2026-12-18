@@ -15,6 +15,9 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 - containers run as the node owner (`user: ${JNODE_UID:-1000}:${JNODE_GID:-1001}`) instead of root, so nothing under `~/data` is created root-owned; set `JNODE_UID`/`JNODE_GID` if your node user is not uid 1000 / gid 1001
 - clef IPC lives under `/data/clef` (`--signer=/data/clef/clef.ipc`), the `~/data/clef:/root/.clef` mount is gone
 - clef writes an audit log to `/data/clef/audit.log`
+- miner bootstrap list now uses the alias `jiaolian.miner` for this node instead of `jnode.blockcoach.com`
+  (that DNS record no longer exists, and a failed bootstrap lookup makes geth exit on start); the alias is
+  pinned to the IP in `docker-compose-miner.yml` `extra_hosts` — update that line if the host IP changes
 
 2026.1.29
 - improve clef init process and config directory setup
