@@ -4,6 +4,21 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 ## revision history
 
+unreleased
+- fix clef-rules.js stalling the whole network after a reorg: `ApproveSignData` used to
+  compare block numbers only (`number > lastblock`), so once a node signed block N on a
+  branch that lost the reorg it could never sign N again on the winning branch and the
+  chain stalled (2026-12-21, three-way fork at 8856609). the watermark is now
+  (number, hash): a higher number is approved as before, and the same number is
+  approved again only when the header hash differs from the one last signed -- i.e. for
+  a reorg, never for the identical header. `miner_init.sh` EXPECTED_HASH updated to the
+  new ruleset sha256, so `miner_init.sh` will re-attest automatically; existing nodes
+  must re-run `miner_init.sh` (or `clef attest <sha256>`) with the clef password.
+- miner bootstrap entry for this node now uses the DNS name `j.node.blockcoach.com`
+  instead of the local alias `jiaolian.miner`. DNS for `jnode.blockcoach.com` and
+  `j.node.blockcoach.com` was restored on 2026-12-27; the `jiaolian.miner` pin in
+  `docker-compose-miner.yml` `extra_hosts` is kept so older configs still resolve.
+
 2026.12.18 (preview)
 - gray-test preview of geth 1.11.5-jouleverse, not a formal release
 - use geth 1.11.5-jouleverse
@@ -18,6 +33,7 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 - miner bootstrap list now uses the alias `jiaolian.miner` for this node instead of `jnode.blockcoach.com`
   (that DNS record no longer exists, and a failed bootstrap lookup makes geth exit on start); the alias is
   pinned to the IP in `docker-compose-miner.yml` `extra_hosts` — update that line if the host IP changes
+  (superseded in unreleased: the DNS name is back and the toml now uses `j.node.blockcoach.com`)
 
 2026.1.29
 - improve clef init process and config directory setup

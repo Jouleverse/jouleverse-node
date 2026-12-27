@@ -17,7 +17,7 @@ GETH_BIN="/j/bin/geth"
 CLEF_BIN="/j/bin/clef"
 GENESIS_FILE="/j/init/genesis-mainnet.json"
 RULES_FILE="/j/config/clef-rules.js"
-EXPECTED_HASH="66f7354d369835a51b0a41343433c1b5670819dcc6ede20f92904e81244829af"
+EXPECTED_HASH="8fb4d2c9cd11d715d7ee82eb62bc74314c1215e97560d545517db0083fd85341"
 
 # 函数：打印带颜色的消息
 info() { echo -e "${GREEN}[INFO]${NC} $1"; }
