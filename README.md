@@ -4,6 +4,18 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 ## revision history
 
+unreleased
+- fix clef-rules.js stalling the whole network after a reorg: `ApproveSignData` used to
+  compare block numbers only (`number > lastblock`), so once a node signed block N on a
+  branch that lost the reorg it could never sign N again on the winning branch and the
+  chain stalled (2026-12-21, three-way fork at 8856609). the watermark is now
+  (number, hash): a higher number is approved as before, and the same number is
+  approved again only when the header hash differs from the one last signed -- i.e. for
+  a reorg, never for the identical header. `miner_init.sh` EXPECTED_HASH updated to the
+  new ruleset sha256 (8fb4d2c9...), so `miner_init.sh` will attest the new ruleset
+  automatically; existing installs must re-run `miner_init.sh` (or `clef attest
+  <sha256>`) with the clef password once.
+
 2026.1.29
 - improve clef init process and config directory setup
 - improve miner init script to be flexibly init only clef and/or geth
