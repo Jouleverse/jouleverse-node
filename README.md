@@ -4,7 +4,7 @@ Binary and config files for running jouleverse nodes. env: ubuntu:20.04 (docker)
 
 ## revision history
 
-unreleased
+2026.12.28 (20260129-fix)
 - fix clef-rules.js stalling the whole network after a reorg: `ApproveSignData` used to
   compare block numbers only (`number > lastblock`), so once a node signed block N on a
   branch that lost the reorg it could never sign N again on the winning branch and the
